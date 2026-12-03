@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "UART 3.3V to 5V level shifter",
+  "author": "TextureStudy",
+  "pins": [
+    "PI_TX",
+    "PSOC_RX",
+    "PSOC_TX",
+    "PI_RX",
+    "LV",
+    "HV",
+    "GND"
+  ]
+}

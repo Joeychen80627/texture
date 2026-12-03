@@ -1,0 +1,31 @@
+# PSoC Creator build output
+**/CortexM3/
+**/codegentemp/
+**/Generated_Source/
+**/Export/
+**/*.log
+**/*.i
+**/*.o
+**/*.elf
+**/*.hex
+
+# PSoC Creator backup and session files
+*.aaa
+**/*-backups/
+
+# KiCad build and backup files
+**/*-backups/
+*.kicad_prl
+
+# Wokwi build output
+texture/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# macOS
+.DS_Store

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Raspberry Pi UART and camera mock",
+  "author": "TextureStudy",
+  "pins": [
+    "START",
+    "STOP",
+    "RX",
+    "TX",
+    "CAMERA",
+    "5V",
+    "3V3",
+    "GND"
+  ]
+}

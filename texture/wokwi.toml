@@ -1,0 +1,19 @@
+[wokwi]
+version = 1
+chips = [
+  "dist/psoc5lp/chip.json",
+  "dist/pi-control/chip.json",
+  "dist/uart-level-shifter/chip.json",
+]
+
+[[chip]]
+name = "psoc5lp"
+binary = "dist/psoc5lp/chip.wasm"
+
+[[chip]]
+name = "pi-control"
+binary = "dist/pi-control/chip.wasm"
+
+[[chip]]
+name = "uart-level-shifter"
+binary = "dist/uart-level-shifter/chip.wasm"

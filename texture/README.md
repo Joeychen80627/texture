@@ -61,6 +61,8 @@ ground path, and fix the pearl, LED, and detectors in a dark holder.
 ## Model boundaries
 
 - The camera LED indicates recording state only; Wokwi does not capture images.
+- Wokwi does not model the CY8CKIT-059 onboard status LED on P2[1]; the
+  capture-status blink is implemented in the physical PSoC firmware.
 - `objectTempC` is a simulator attribute, not an electrical MLX90614 model.
 - The photoresistor dividers keep the modeled ADC inputs within its 1.024 V
   reference for sensor outputs up to 5 V.

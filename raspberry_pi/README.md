@@ -19,12 +19,20 @@ These are PSoC port pins, not Raspberry Pi header numbers:
 | MLX90614 SDA | P12[1] (`I2C_SDA`) | MLX90614 SDA |
 | MLX90614 SCL | P12[0] (`I2C_SCL`) | MLX90614 SCL |
 | LED control | P2[5] (`RGB_SIG`) | LED driver transistor/MOSFET input |
+| Board status LED | P2[1] | CY8CKIT-059 blue User LED; no external wire required |
 | UART TX | P12[7] (`Tx_1`) | Pi UART RX through a 5 V/3.3 V level shifter |
 | UART RX | P12[6] (`Rx_1`) | Pi UART TX through a level shifter if required by the PSoC I/O voltage |
 
 Leave P2[3] (`Trig`), P2[4] (`Echo`), and P3[0..6] (LCD pins) unwired. They
 belong to the old placement display and ultrasonic circuit and are not used by
 the pearl-only firmware.
+
+On a CY8CKIT-059, firmware uses P2[1] for the onboard blue User LED. It turns
+on when a capture begins, blinks with a one-second cycle while sampling, and
+turns off when capture stops. The PSoC sample sequence increments every
+nominal 250 ms, so sequence divided by four gives approximate elapsed seconds;
+Pi timestamps remain the dataset time reference. This LED is a status
+indicator and does not illuminate the pearl.
 
 The Creator TopDesign still contains the old `Trig`, `Echo`, and `LCD_Char`
 components and their pin assignments. Remove those three components in PSoC
@@ -76,7 +84,8 @@ and a fixed camera mount to reproduce the geometry without a distance sensor.
 1. Open `joeychen.cywrk` in PSoC Creator and open `TopDesign.cysch`.
 2. Delete `LCD_Char`, `Trig`, and `Echo`. In the DWR Pins tab, remove their
    assignments (`LCD_Char_LCDPort` on P3[0..6], `Trig` on P2[3], and `Echo` on
-   P2[4]). Keep both ADC channels, I²C, UART, and `RGB_SIG`.
+   P2[4]). Keep both ADC channels, I²C, UART, and `RGB_SIG`. Keep P2[1]
+   unassigned to other components for the CY8CKIT-059 onboard status LED.
 3. Save, then run **Build > Build Project**. Resolve any pin or component errors
    before programming.
 4. Connect the supported programmer/debugger for your PSoC board and choose

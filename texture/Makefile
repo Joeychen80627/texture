@@ -3,11 +3,17 @@ WASI_SYSROOT ?= /opt/wasi-libc
 WASI_FLAGS = --target=wasm32-unknown-wasi --sysroot $(WASI_SYSROOT) \
 	-nostartfiles -Wl,--import-memory -Wl,--export-table -Wl,--no-entry -Werror
 
-.PHONY: all clean
+.PHONY: all check-wasi clean
 
-all: dist/psoc5lp/chip.wasm dist/psoc5lp/chip.json \
+all: check-wasi dist/psoc5lp/chip.wasm dist/psoc5lp/chip.json \
 	dist/pi-control/chip.wasm dist/pi-control/chip.json \
 	dist/uart-level-shifter/chip.wasm dist/uart-level-shifter/chip.json
+
+check-wasi:
+	@test -f "$(WASI_SYSROOT)/include/stdio.h" || { \
+		echo "WASI sysroot not found at $(WASI_SYSROOT); install a WASI SDK or set WASI_SYSROOT=/path/to/wasi-sysroot"; \
+		exit 1; \
+	}
 
 dist/psoc5lp/chip.wasm: psoc5lp.chip.c wokwi-api.h
 	mkdir -p $(@D)

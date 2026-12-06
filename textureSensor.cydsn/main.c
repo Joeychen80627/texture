@@ -9,7 +9,6 @@
 #define MLX90614_ADDRESS       (0x5Au)
 #define MLX90614_OBJECT_TEMP   (0x07u)
 
-#define ULTRASONIC_TIMEOUT_US  (30000u)
 #define SAMPLE_INTERVAL_MS     (250u)
 #define LED_SETTLE_TIME_MS     (5000u)
 #define LED_SHUTDOWN_DELAY_MS  (2000u)
@@ -26,15 +25,8 @@
 static uint16 ReadLightSensor1(void);
 static uint16 ReadLightSensor2(void);
 
-static int32 ReadUltrasonicDistanceMM(void);
-
+static uint8 CalculateSMBusPEC(const uint8 *data, uint8 length);
 static uint8 ReadMLX90614ObjectTemp(int32 *temperature_centi_c);
-
-static void UpdateLCD(
-    int32 distance_mm,
-    uint16 light1,
-    uint16 light2
-);
 
 static void SendDataToRaspberryPi(
     uint32 sequence,
@@ -86,60 +78,33 @@ static uint16 ReadLightSensor2(void)
     return (uint16)result;
 }
 
-/* =========================================================
- * Ultrasonic distance measurement
- *
- * Distance (mm) = echo pulse width (us) * 10 / 58
- *
- * This is a software-polling measurement. Its timing is
- * approximate because the CPU also executes GPIO reads
- * and loop instructions.
- * ========================================================= */
 
-static int32 ReadUltrasonicDistanceMM(void)
+static uint8 CalculateSMBusPEC(const uint8 *data, uint8 length)
 {
-    uint32 timeout;
-    uint32 pulse_width_us;
+    uint8 crc;
+    uint8 byte_index;
+    uint8 bit_index;
 
-    /* Ensure trigger is low */
-    Trig_Write(0u);
-    CyDelayUs(2u);
+    crc = 0u;
 
-    /* Generate a 10 us trigger pulse */
-    Trig_Write(1u);
-    CyDelayUs(10u);
-    Trig_Write(0u);
-
-    /* Wait for Echo to become HIGH */
-    timeout = 0u;
-
-    while (Echo_Read() == 0u)
+    for (byte_index = 0u; byte_index < length; byte_index++)
     {
-        CyDelayUs(1u);
-        timeout++;
+        crc ^= data[byte_index];
 
-        if (timeout >= ULTRASONIC_TIMEOUT_US)
+        for (bit_index = 0u; bit_index < 8u; bit_index++)
         {
-            return -1;
+            if ((crc & 0x80u) != 0u)
+            {
+                crc = (uint8)((crc << 1) ^ 0x07u);
+            }
+            else
+            {
+                crc <<= 1;
+            }
         }
     }
 
-    /* Measure Echo HIGH pulse */
-    pulse_width_us = 0u;
-
-    while (Echo_Read() != 0u)
-    {
-        CyDelayUs(1u);
-        pulse_width_us++;
-
-        if (pulse_width_us >= ULTRASONIC_TIMEOUT_US)
-        {
-            return -1;
-        }
-    }
-
-    /* Convert pulse width to millimeters */
-    return (int32)((pulse_width_us * 10u) / 58u);
+    return crc;
 }
 
 /* =========================================================
@@ -154,7 +119,7 @@ static int32 ReadUltrasonicDistanceMM(void)
  * Temperature (C) = raw * 0.02 - 273.15
  *
  * temperature_centi_c stores temperature * 100.
- * PEC is read but not validated in this version.
+ * PEC is checked so corrupted I2C transfers are marked invalid.
  * ========================================================= */
 
 static uint8 ReadMLX90614ObjectTemp(int32 *temperature_centi_c)
@@ -164,6 +129,7 @@ static uint8 ReadMLX90614ObjectTemp(int32 *temperature_centi_c)
     uint8 high_byte;
     uint8 pec_byte;
     uint16 raw_temperature;
+    uint8 pec_data[5];
 
     /* Start I2C write */
     status = I2C_1_MasterSendStart(
@@ -212,61 +178,24 @@ static uint8 ReadMLX90614ObjectTemp(int32 *temperature_centi_c)
     raw_temperature =
         ((uint16)high_byte << 8) | low_byte;
 
+    /* SMBus PEC covers address-write, command, address-read, and data. */
+    pec_data[0] = (uint8)(MLX90614_ADDRESS << 1);
+    pec_data[1] = MLX90614_OBJECT_TEMP;
+    pec_data[2] = (uint8)((MLX90614_ADDRESS << 1) | 1u);
+    pec_data[3] = low_byte;
+    pec_data[4] = high_byte;
+
+    if (((raw_temperature & 0x8000u) != 0u) ||
+        (CalculateSMBusPEC(pec_data, 5u) != pec_byte))
+    {
+        return 0u;
+    }
+
     /* Convert to centi-degrees Celsius */
     *temperature_centi_c =
         ((int32)raw_temperature * 2) - 27315;
 
     return 1u;
-}
-
-/* =========================================================
- * LCD display
- *
- * Line 1: Distance
- * Line 2: Light sensor values
- * ========================================================= */
-
-static void UpdateLCD(
-    int32 distance_mm,
-    uint16 light1,
-    uint16 light2
-)
-{
-    char line1[17];
-    char line2[17];
-
-    if (distance_mm < 0)
-    {
-        sprintf(line1, "Dist: no echo");
-    }
-    else
-    {
-        sprintf(
-            line1,
-            "Dist:%3ld.%1ld cm",
-            (long)(distance_mm / 10),
-            (long)(distance_mm % 10)
-        );
-    }
-
-    sprintf(
-        line2,
-        "L1:%4u L2:%4u",
-        (unsigned int)light1,
-        (unsigned int)light2
-    );
-
-    LCD_Char_Position(0u, 0u);
-    LCD_Char_PrintString("                ");
-
-    LCD_Char_Position(0u, 0u);
-    LCD_Char_PrintString(line1);
-
-    LCD_Char_Position(1u, 0u);
-    LCD_Char_PrintString("                ");
-
-    LCD_Char_Position(1u, 0u);
-    LCD_Char_PrintString(line2);
 }
 
 /* =========================================================
@@ -416,7 +345,6 @@ int main(void)
     uint32 sequence;
     uint16 light1;
     uint16 light2;
-    int32 distance_mm;
     int32 temperature_centi_c;
     uint8 temperature_valid;
     uint8 command;
@@ -434,20 +362,8 @@ int main(void)
     ADC_SAR_1_StartConvert();
     ADC_SAR_2_StartConvert();
 
-    LCD_Char_Start();
-
-    /* Initial GPIO state */
-    Trig_Write(0u);
+    /* Initial illumination state */
     RGB_SIG_Write(0u);
-
-    /* Initial LCD message */
-    LCD_Char_ClearDisplay();
-
-    LCD_Char_Position(0u, 0u);
-    LCD_Char_PrintString("Texture Study");
-
-    LCD_Char_Position(1u, 0u);
-    LCD_Char_PrintString("Waiting for Pi");
 
     light1 = 0u;
     light2 = 0u;
@@ -460,9 +376,6 @@ int main(void)
 
         if (command == 0u)
         {
-            distance_mm = ReadUltrasonicDistanceMM();
-            UpdateLCD(distance_mm, light1, light2);
-
             if (WaitForIdleStart() != 0u)
             {
                 command = COMMAND_START;
@@ -493,7 +406,6 @@ int main(void)
                 /* Read the sensors only while a capture is active. */
                 light1 = ReadLightSensor1();
                 light2 = ReadLightSensor2();
-                distance_mm = ReadUltrasonicDistanceMM();
 
                 temperature_valid =
                     ReadMLX90614ObjectTemp(&temperature_centi_c);
@@ -502,8 +414,6 @@ int main(void)
                 {
                     temperature_centi_c = -99999;
                 }
-
-                UpdateLCD(distance_mm, light1, light2);
 
                 sequence++;
                 SendDataToRaspberryPi(

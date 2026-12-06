@@ -1,35 +1,31 @@
 # Texture sensor Wokwi simulation
 
-This project simulates the PSoC peripheral behavior and the Raspberry Pi's UART
-start/stop control. It does not execute the PSoC Creator firmware, record real
-camera images, or model the MLX90614 SMBus device.
+This project simulates the pearl optical/temperature PSoC path and the
+Raspberry Pi's UART start/stop control. It does not execute the PSoC Creator
+firmware, record real camera images, or model the MLX90614 SMBus device.
 
 ## Run
 
 1. Install the Wokwi VS Code extension and a WASI SDK that provides `clang` and
-   its WASI sysroot. The Makefile defaults to `/opt/wasi-libc`; override it with
-   `make WASI_SYSROOT=/path/to/wasi-sysroot` if needed.
+   its WASI sysroot. The Makefile checks for headers under `/opt/wasi-libc` by
+   default; if your SDK is elsewhere, pass `WASI_CC=/path/to/clang` and
+   `WASI_SYSROOT=/path/to/wasi-sysroot` to `make`.
 2. From this directory, run `make`.
 3. Open this directory in VS Code and start the simulation from `diagram.json`.
 4. Change the PSoC custom chip's `objectTempC` attribute to simulate object
-   temperature. Adjust the photoresistor `lux` and HC-SR04 `distance` attributes
-   to vary the other inputs.
+   temperature. Adjust the photoresistor `lux` attributes to vary the optical
+   readings.
 5. Press **START** to turn on the simulated illumination. The camera indicator
    turns on after the five-second pre-light period. Press **STOP** to stop the
    simulated camera; the illumination remains on for two seconds, then turns
-   off. The ultrasonic distance is shown on the LCD; turn the contrast
-   potentiometer to adjust the LCD's V0 input.
+   off. No ultrasonic sensor or LCD is included in the measurement circuit.
 
-The PSoC model samples both photoresistor ADC inputs and the temperature
-attribute every 250 ms while capture is active. The firmware waits 250 ms after
-each sensor read, so its real sample interval is 250 ms plus sensor and display
-processing time; Wokwi uses an ideal 250 ms period. The simulated UART runs at
-115200 baud: `?` queries status, `S` starts, `X` stops, and `DATA` lines contain
-sequence, light readings, and centi-degrees Celsius. The Pi program defaults to
-115200 baud. The PSoC timing report implies about 115385 baud from its
-923.077 kHz UART clock and 8x oversampling; confirm the UART setting in PSoC
-Creator if it has been changed. The LCD control pins follow the PSoC Creator
-pin assignment.
+The Wokwi model and physical PSoC firmware sample both photoresistor ADC
+inputs and temperature about every 250 ms. The UART runs at 115200 baud: `?`
+queries status, `S` starts, and `X` stops. Sensor records contain only the two
+optical channels and temperature. The PSoC timing report implies about 115385
+baud from its 923.077 kHz UART clock and 8x oversampling; confirm the UART
+setting in PSoC Creator if it has been changed.
 
 ## Physical power and UART wiring
 
@@ -58,7 +54,9 @@ most 1.02 V, matching the ADC's 1.024 V reference. Verify each physical sensor
 module's maximum AO voltage before using these values. For a physical
 MLX90614, connect SDA to P12[1] and SCL to P12[0]; check the breakout's supply
 voltage and pull-ups. The Wokwi temperature attribute does not simulate that
-I²C device.
+I²C device. The diagram adds a 1 uF capacitor from each ADC node to analog
+ground. Use a steady DC LED driver, keep its current return out of the sensor
+ground path, and fix the pearl, LED, and detectors in a dark holder.
 
 ## Model boundaries
 
@@ -68,9 +66,13 @@ I²C device.
   reference for sensor outputs up to 5 V.
 - The capacitors and power sources are schematic parts; Wokwi does not model
   their real-world filtering or a Raspberry Pi's current draw.
-- The standard LED models the illumination output. It replaces the physical
-  NeoPixel because the current firmware drives a GPIO level, not NeoPixel data.
-- The HC-SR04 uses 5 V and a 10 kΩ / 20 kΩ Echo divider to keep the simulated
-  PSoC input near 3.3 V.
+- The standard LED models illumination enable only. It does not model a
+  physical LED driver's current or noise.
+
+The Raspberry Pi collection program stores scheduled still images, pearl
+optical/temperature sensor data, an observation index, a blank quality-label
+CSV, and run metadata. See [raspberry_pi/README.md](../raspberry_pi/README.md)
+for the low-noise physical wiring plan, USB camera setup, pin assignments,
+hardware checks, and the 10-hour capture command.
 
 The generated `dist/` folder is build output and is not checked in.

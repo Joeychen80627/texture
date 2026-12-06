@@ -13,8 +13,6 @@
 #define LED_SETTLE_TIME_MS     (5000u)
 #define LED_SHUTDOWN_DELAY_MS  (2000u)
 #define COMMAND_POLL_MS        (10u)
-#define STATUS_LED_MASK        (0x02u) /* CY8CKIT-059 User LED on P2[1] */
-#define STATUS_LED_HALF_PERIOD_MS (500u)
 
 #define COMMAND_START          ((uint8)'S')
 #define COMMAND_STOP           ((uint8)'X')
@@ -44,59 +42,6 @@ static uint8 WaitForStop(uint32 duration_ms);
 static uint8 WaitForIdleStart(void);
 static void WaitForShutdownDelay(void);
 static void FinishCapture(void);
-static void ConfigureStatusLED(void);
-static void SetStatusLED(uint8 on);
-static void UpdateStatusLED(void);
-
-static uint8 status_led_blinking = 0u;
-static uint8 status_led_state = 0u;
-static uint32 status_led_elapsed_ms = 0u;
-
-static void ConfigureStatusLED(void)
-{
-    /* Strong-drive GPIO output; the CY8CKIT-059 LED already has a resistor. */
-    CY_SET_REG8(CYREG_PRT2_DR,
-        (uint8)(CY_GET_REG8(CYREG_PRT2_DR) & (uint8)~STATUS_LED_MASK));
-    CY_SET_REG8(CYREG_PRT2_DM0,
-        (uint8)(CY_GET_REG8(CYREG_PRT2_DM0) & (uint8)~STATUS_LED_MASK));
-    CY_SET_REG8(CYREG_PRT2_DM1,
-        (uint8)(CY_GET_REG8(CYREG_PRT2_DM1) | STATUS_LED_MASK));
-    CY_SET_REG8(CYREG_PRT2_DM2,
-        (uint8)(CY_GET_REG8(CYREG_PRT2_DM2) | STATUS_LED_MASK));
-}
-
-static void SetStatusLED(uint8 on)
-{
-    uint8 port_value;
-
-    port_value = CY_GET_REG8(CYREG_PRT2_DR);
-    if (on != 0u)
-    {
-        port_value |= STATUS_LED_MASK;
-        status_led_state = 1u;
-    }
-    else
-    {
-        port_value &= (uint8)~STATUS_LED_MASK;
-        status_led_state = 0u;
-    }
-    CY_SET_REG8(CYREG_PRT2_DR, port_value);
-}
-
-static void UpdateStatusLED(void)
-{
-    if (status_led_blinking == 0u)
-    {
-        return;
-    }
-
-    status_led_elapsed_ms += COMMAND_POLL_MS;
-    if (status_led_elapsed_ms >= STATUS_LED_HALF_PERIOD_MS)
-    {
-        status_led_elapsed_ms -= STATUS_LED_HALF_PERIOD_MS;
-        SetStatusLED((uint8)(status_led_state == 0u));
-    }
-}
 
 /* =========================================================
  * ADC functions
@@ -324,7 +269,6 @@ static uint8 WaitForStop(uint32 duration_ms)
         }
 
         CyDelay(COMMAND_POLL_MS);
-        UpdateStatusLED();
         elapsed_ms += COMMAND_POLL_MS;
     }
 
@@ -386,9 +330,6 @@ static void WaitForShutdownDelay(void)
 
 static void FinishCapture(void)
 {
-    status_led_blinking = 0u;
-    status_led_elapsed_ms = 0u;
-    SetStatusLED(0u);
     SendStatus("CAPTURE_STOP");
     WaitForShutdownDelay();
     RGB_SIG_Write(0u);
@@ -420,9 +361,6 @@ int main(void)
 
     ADC_SAR_1_StartConvert();
     ADC_SAR_2_StartConvert();
-
-    ConfigureStatusLED();
-    SetStatusLED(0u);
 
     /* Initial illumination state */
     RGB_SIG_Write(0u);
@@ -461,9 +399,6 @@ int main(void)
 
             sequence = 0u;
             capture_active = 1u;
-            status_led_elapsed_ms = 0u;
-            status_led_blinking = 1u;
-            SetStatusLED(1u);
             SendStatus("CAPTURE_START");
 
             while (capture_active != 0u)
